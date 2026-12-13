@@ -13,6 +13,7 @@ import {
   UpgradeInstallMethod,
   UpgradeFinding,
   UpgradeFindingLevel,
+  UpgradePieceMoves,
   UpgradeReport,
   UpgradeReportItem,
   UpgradeReportItemStatus,
@@ -56,6 +57,9 @@ function reportSections({
   const statementTimeout = report.items.find(
     (item) => item.noteId === BuiltInUpgradeCheckId.STATEMENT_TIMEOUT,
   );
+  const pieceMigrations = report.items.find(
+    (item) => item.noteId === BuiltInUpgradeCheckId.PIECE_MIGRATIONS,
+  );
   const before: BeforeRow[] = [
     ...notes
       .filter((note) => note.status === UpgradeReportItemStatus.AFFECTED)
@@ -69,6 +73,14 @@ function reportSections({
           {
             kind: BeforeRowKind.STATEMENT_TIMEOUT as const,
             item: statementTimeout,
+          },
+        ]),
+    ...(isNil(pieceMigrations)
+      ? []
+      : [
+          {
+            kind: BeforeRowKind.PIECE_MIGRATIONS as const,
+            item: pieceMigrations,
           },
         ]),
   ];
@@ -110,6 +122,10 @@ function beforeRowImpact({
       return row.item.status === UpgradeReportItemStatus.PASS
         ? undefined
         : row.item.impact ?? BreakingChangeImpact.BLOCKS_UPGRADE;
+    case BeforeRowKind.PIECE_MIGRATIONS:
+      return row.item.status === UpgradeReportItemStatus.PASS
+        ? undefined
+        : row.item.impact ?? BreakingChangeImpact.BEHAVIOR_CHANGES;
   }
 }
 
@@ -122,7 +138,8 @@ function isOpenAction({ row }: { row: BeforeRow }): boolean {
 
 function beforeRank({ row }: { row: BeforeRow }): number {
   const passed =
-    row.kind === BeforeRowKind.STATEMENT_TIMEOUT &&
+    (row.kind === BeforeRowKind.STATEMENT_TIMEOUT ||
+      row.kind === BeforeRowKind.PIECE_MIGRATIONS) &&
     row.item.status === UpgradeReportItemStatus.PASS;
   const handled =
     row.kind !== BeforeRowKind.MIGRATIONS && !isNil(row.item.noteStatus);
@@ -182,6 +199,31 @@ function cannotCheck({
     (finding) =>
       finding.level === UpgradeFindingLevel.UNSUPPORTED &&
       Object.values(finding.subject).some((value) => !isNil(value)),
+  );
+}
+
+function pieceMovesSummary({
+  moves,
+}: {
+  moves: UpgradePieceMoves | undefined;
+}): PieceMovesSummary {
+  const groups = moves?.groups ?? [];
+  return {
+    steps: moves?.stepCount ?? 0,
+    flows: moves?.flowCount ?? 0,
+    pieces: unique(groups.map((group) => group.piece)).length,
+    missingTargets: groups.filter((group) => !group.targetInCatalogue).length,
+  };
+}
+
+function pieceName({
+  group,
+}: {
+  group: UpgradePieceMoves['groups'][number];
+}): string {
+  return (
+    group.pieceDisplayName ??
+    group.piece.replace(/^@[^/]+\/piece-/, '').replace(/-/g, ' ')
   );
 }
 
@@ -457,6 +499,7 @@ export enum BeforeRowKind {
   NOTE = 'note',
   MIGRATIONS = 'migrations',
   STATEMENT_TIMEOUT = 'statement-timeout',
+  PIECE_MIGRATIONS = 'piece-migrations',
 }
 
 export enum GoingBackKind {
@@ -467,7 +510,8 @@ export enum GoingBackKind {
 export type BeforeRow =
   | { kind: BeforeRowKind.NOTE; item: UpgradeReportItem }
   | { kind: BeforeRowKind.MIGRATIONS; items: UpgradeReportItem[] }
-  | { kind: BeforeRowKind.STATEMENT_TIMEOUT; item: UpgradeReportItem };
+  | { kind: BeforeRowKind.STATEMENT_TIMEOUT; item: UpgradeReportItem }
+  | { kind: BeforeRowKind.PIECE_MIGRATIONS; item: UpgradeReportItem };
 
 export type ReportSections = {
   before: BeforeRow[];
@@ -485,6 +529,13 @@ export type SubjectSummary = {
   findings: number;
 };
 
+export type PieceMovesSummary = {
+  steps: number;
+  flows: number;
+  pieces: number;
+  missingTargets: number;
+};
+
 export type GoingBack = {
   kind: GoingBackKind;
   breaking: string[];
@@ -497,6 +548,8 @@ export const upgradesUtils = {
   isOpenAction,
   subjectSummary,
   cannotCheck,
+  pieceMovesSummary,
+  pieceName,
   goingBack,
   flowPath,
   projectPath,
