@@ -28,7 +28,40 @@ export enum UpgradeReviewReason {
 export enum BuiltInUpgradeCheckId {
     MIGRATIONS = 'built-in/migrations',
     STATEMENT_TIMEOUT = 'built-in/statement-timeout',
+    PIECE_MIGRATIONS = 'built-in/piece-migrations',
 }
+
+export enum UpgradePieceMoveState {
+    PUBLISHED = 'published',
+    DRAFT = 'draft',
+}
+
+export const UpgradePieceMoveStep = z.object({
+    flowId: z.string(),
+    flowName: z.string(),
+    projectId: z.string().optional(),
+    stepName: z.string(),
+    stepDisplayName: z.string(),
+    states: z.array(z.enum(UpgradePieceMoveState)),
+})
+
+export const UpgradePieceMoveGroup = z.object({
+    piece: z.string(),
+    pieceDisplayName: z.string().optional(),
+    from: z.string(),
+    to: z.string(),
+    release: z.string(),
+    targetInCatalogue: z.boolean(),
+    stepCount: z.number().int().min(0),
+    flowCount: z.number().int().min(0),
+    steps: z.array(UpgradePieceMoveStep),
+})
+
+export const UpgradePieceMoves = z.object({
+    stepCount: z.number().int().min(0),
+    flowCount: z.number().int().min(0),
+    groups: z.array(UpgradePieceMoveGroup),
+})
 
 export const UpgradeReportItem = z.object({
     noteId: z.string(),
@@ -41,6 +74,7 @@ export const UpgradeReportItem = z.object({
     reviewReason: z.enum(UpgradeReviewReason).optional(),
     runnableFrom: z.string().optional(),
     migrations: ReleaseMigrations.optional(),
+    pieceMoves: UpgradePieceMoves.optional(),
     findings: z.array(UpgradeFinding),
     noteStatus: UpgradeNoteStatusRecord.optional(),
 })
@@ -78,6 +112,9 @@ export const UpgradeReport = z.object({
     releases: z.array(UpgradeReportRelease),
 })
 
+export type UpgradePieceMoveStep = z.infer<typeof UpgradePieceMoveStep>
+export type UpgradePieceMoveGroup = z.infer<typeof UpgradePieceMoveGroup>
+export type UpgradePieceMoves = z.infer<typeof UpgradePieceMoves>
 export type UpgradeReportItem = z.infer<typeof UpgradeReportItem>
 export type UpgradeReportRelease = z.infer<typeof UpgradeReportRelease>
 export type UpgradeFeedFreshness = z.infer<typeof UpgradeFeedFreshness>
